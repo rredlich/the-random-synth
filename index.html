@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Random Synth</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Inter+Tight:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #fff;
+            color: #ffffff;
+            font-family: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            text-align: center;
+            max-width: 600px;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            font-weight: 700;
+            margin-bottom: 30px;
+            color: #888;
+        }
+
+        .rnd-btn {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            background: #1a1a1a;
+            border: 2px solid #333;
+            color: #fff;
+            font-size: 1rem;
+            font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            margin-bottom: 40px;
+        }
+
+        .rnd-btn:hover {
+            border-color: #666;
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.1);
+        }
+
+        .rnd-btn:active {
+            transform: scale(0.95);
+            background: #252525;
+        }
+
+        .display-panel {
+            background: #111;
+            border: 1px solid #222;
+            padding: 20px;
+            border-radius: 8px;
+            min-height: 180px;
+            width: 600px;
+            font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+            text-align: left;
+            font-size: 0.85rem;
+            line-height: 1.6;
+            color: #00ff66;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }
+
+        .track-info {
+            margin-bottom: 8px;
+            color: #aaa;
+        }
+        .track-info span {
+            color: #00ff66;
+        }
+        .meta-info {
+            border-bottom: 1px solid #222;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            color: #e0e0e0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>The R4ND0M Synth</h1>
+        <button class="rnd-btn" id="rndButton">Randomize</button>
+        
+        <div class="display-panel" id="display">
+            <div style="color: #666; text-align: center; margin-top: 60px;">
+                Press the button to initiate audio and generate a unique algorithmic idea.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- AUDIO SETUP ---
+        let audioCtx = null;
+        let mainDelay = null;
+        let mainReverb = null;
+        let isPlaying = false;
+        let nextNoteTime = 0;
+        let currentStep = 0;
+        let timerId = null;
+
+        // Global Patch Parameters
+        let currentScale = [];
+        let currentScaleName = "";
+        let currentBPM = 120;
+        let activeTracks = []; // Will hold up to 4 track configurations
+
+        // --- MUSICAL DATA ---
+        const SCALES = {
+            "Major": [0, 2, 4, 5, 7, 9, 11],
+            "Minor": [0, 2, 3, 5, 7, 8, 10],
+            "Acid (Phrygian Dominant)": [0, 1, 4, 5, 7, 8, 10],
+            "Blues": [0, 3, 5, 6, 7, 10],
+            "Pentatonic Major": [0, 2, 4, 7, 9],
+            "Pentatonic Minor": [0, 3, 5, 7, 10],
+            "Dorian": [0, 2, 3, 5, 7, 9, 10],
+            "Hirajoshi": [0, 2, 3, 7, 8],
+            "Whole Tone": [0, 2, 4, 6, 8, 10]
+        };
+
+        const ENGINES = ["Subtractive", "FM", "Acid 303", "Noise Perc", "Karplus-Strong", "Supersaw", "Additive"];
+
+        // --- EUCLIDEAN RHYTHM GENERATOR ---
+        // Generates evenly spaced pulses (hits) across a specific number of steps
+        function generateEuclidean(hits, steps) {
+            let pattern = [];
+            for (let i = 0; i < steps; i++) {
+                pattern.push((Math.floor((i * hits) / steps) !== Math.floor(((i - 1) * hits) / steps)) ? 1 : 0);
+            }
+            return pattern;
+        }
+
+        // Convert scale steps + root note to actual frequency
+        function midiToFreq(note) {
+            return 440 * Math.pow(2, (note - 69) / 12);
+        }
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // Create basic Master Reverb/Space simulation using Convolver or simple Delay structures
+                // To keep this script standalone without external impulse files, we build a multi-tap delay network for space
+                mainDelay = audioCtx.createDelay();
+                mainDelay.delayTime.value = 0.333; // Dotted 8th-like
+                
+                let delayGain = audioCtx.createGain();
+                delayGain.gain.value = 0.35; // Feedback loop
+
+                mainDelay.connect(delayGain);
+                delayGain.connect(mainDelay);
+
+                mainDelay.connect(audioCtx.destination);
+                audioCtx.destination; 
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // --- ENGINE SYNTHESIZERS ---
+        function triggerSynthEngine(engineType, freq, duration, time, params) {
+            const oscGain = audioCtx.createGain();
+            oscGain.gain.setValueAtTime(0, time);
+            oscGain.gain.linearRampToValueAtTime(params.volume * 0.25, time + 0.01);
+            oscGain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+            // Sub-mix routing (send some to master delay for space)
+            oscGain.connect(audioCtx.destination);
+            if(Math.random() > 0.3) {
+                oscGain.connect(mainDelay);
+            }
+
+            switch(engineType) {
+                case "Subtractive": {
+                    let osc = audioCtx.createOscillator();
+                    let filter = audioCtx.createBiquadFilter();
+                    osc.type = params.wave || 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, time);
+                    
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(freq * 4, time);
+                    filter.frequency.exponentialRampToValueAtTime(freq * 0.5, time + duration);
+
+                    osc.connect(filter);
+                    filter.connect(oscGain);
+                    osc.start(time);
+                    osc.stop(time + duration);
+                    break;
+                }
+                case "FM": {
+                    let carrier = audioCtx.createOscillator();
+                    let modulator = audioCtx.createOscillator();
+                    let modGain = audioCtx.createGain();
+
+                    carrier.frequency.setValueAtTime(freq, time);
+                    // Random modulation multiplier
+                    modulator.frequency.setValueAtTime(freq * (params.fmMult || 2), time);
+                    modGain.gain.setValueAtTime(freq * (params.fmIndex || 5), time);
+                    modGain.gain.exponentialRampToValueAtTime(0.01, time + duration);
+
+                    modulator.connect(modGain);
+                    modGain.connect(carrier.frequency);
+                    carrier.connect(oscGain);
+
+                    carrier.start(time);
+                    modulator.start(time);
+                    carrier.stop(time + duration);
+                    modulator.stop(time + duration);
+                    break;
+                }
+                case "Acid 303": {
+                    let osc = audioCtx.createOscillator();
+                    let filter = audioCtx.createBiquadFilter();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, time);
+                    
+                    // High resonance lowpass filter sweep
+                    filter.type = 'lowpass';
+                    filter.Q.value = 15;
+                    filter.frequency.setValueAtTime(freq * 8, time);
+                    filter.frequency.exponentialRampToValueAtTime(100, time + duration * 0.8);
+
+                    osc.connect(filter);
+                    filter.connect(oscGain);
+                    osc.start(time);
+                    osc.stop(time + duration);
+                    break;
+                }
+                case "Noise Perc": {
+                    // Create buffer filled with random white noise
+                    let bufferSize = audioCtx.sampleRate * duration;
+                    let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    let data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    let noise = audioCtx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    let filter = audioCtx.createBiquadFilter();
+                    filter.type = params.noiseFilter || 'bandpass';
+                    filter.frequency.setValueAtTime(params.noiseFilter === 'highpass' ? 7000 : 1200, time);
+
+                    noise.connect(filter);
+                    filter.connect(oscGain);
+                    noise.start(time);
+                    noise.stop(time + duration);
+                    break;
+                }
+                case "Karplus-Strong": {
+                    // Simulating a plucked string with a short burst of noise into a delay loop
+                    let osc = audioCtx.createOscillator();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, time);
+                    
+                    let delay = audioCtx.createDelay();
+                    delay.delayTime.value = 1 / freq;
+
+                    let feedback = audioCtx.createGain();
+                    feedback.gain.value = 0.98; // Dampening string decay
+
+                    osc.connect(delay);
+                    delay.connect(feedback);
+                    feedback.connect(delay);
+                    delay.connect(oscGain);
+
+                    osc.start(time);
+                    // Short excitation burst
+                    osc.stop(time + 0.02); 
+                    break;
+                }
+                case "Supersaw": {
+                    // Detune multiple oscillators slightly to create the massive supersaw effect
+                    for(let i = 0; i < 3; i++) {
+                        let osc = audioCtx.createOscillator();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(freq, time);
+                        osc.detune.setValueAtTime((i - 1) * 15, time); // detune in cents
+                        osc.connect(oscGain);
+                        osc.start(time);
+                        osc.stop(time + duration);
+                    }
+                    break;
+                }
+                case "Additive": {
+                    // Add harmonic overtones manually
+                    [1, 2, 3, 4].forEach((harmonic, index) => {
+                        let osc = audioCtx.createOscillator();
+                        let partialGain = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq * harmonic, time);
+                        
+                        partialGain.gain.setValueAtTime((1 / (index + 1)) * 0.5, time);
+                        
+                        osc.connect(partialGain);
+                        partialGain.connect(oscGain);
+                        osc.start(time);
+                        osc.stop(time + duration);
+                    });
+                    break;
+                }
+            }
+        }
+
+        // --- CORE GENERATOR ENGINE ---
+        function generateNewPatch() {
+            initAudio();
+
+            // 1. Setup global environment variables
+            currentBPM = Math.floor(Math.random() * (140 - 85 + 1)) + 85;
+            
+            const scaleKeys = Object.keys(SCALES);
+            currentScaleName = scaleKeys[Math.floor(Math.random() * scaleKeys.length)];
+            currentScale = SCALES[currentScaleName];
+            
+            // Random root note (C2 to C4 range)
+            const rootNotes = [36, 38, 40, 41, 43, 45, 47, 48];
+            const rootNote = rootNotes[Math.floor(Math.random() * rootNotes.length)];
+
+            // Update global delay timing to sync with the new BPM
+            mainDelay.delayTime.value = (60 / currentBPM) * 0.75; 
+
+            // 2. Generate up to 4 instruments/tracks
+            activeTracks = [];
+            const numTracks = Math.floor(Math.random() * 3) + 2; // Always active: between 2 to 4 tracks
+            
+            let displayHTML = `
+                <div class="meta-info">
+                    <strong>BPM:</strong> ${currentBPM} &nbsp;&nbsp;|&nbsp;&nbsp; 
+                    <strong>Scale:</strong> ${currentScaleName} (Root MIDI: ${rootNote})
+                </div>
+            `;
+
+            for (let i = 0; i < numTracks; i++) {
+                const engine = ENGINES[Math.floor(Math.random() * ENGINES.length)];
+                
+                // Euclidean sequencer mapping
+                const totalSteps = 16;
+                const hits = Math.floor(Math.random() * (totalSteps - 2)) + 2; // between 2 and 14 pulses
+                const sequencePattern = generateEuclidean(hits, totalSteps);
+                
+                // Engine tailored parameters
+                const trackParams = {
+                    engineType: engine,
+                    pattern: sequencePattern,
+                    steps: totalSteps,
+                    volume: Math.random() * 0.4 + 0.4,
+                    octaveOffset: (i === 0) ? -1 : (i === 1) ? 1 : Math.floor(Math.random() * 3), // Track 0 usually holds baseline/low register
+                    wave: ['sawtooth', 'square', 'triangle'][Math.floor(Math.random() * 3)],
+                    fmMult: Math.floor(Math.random() * 4) + 1,
+                    fmIndex: Math.random() * 10 + 2,
+                    noiseFilter: ['bandpass', 'highpass', 'lowpass'][Math.floor(Math.random() * 3)],
+                    noteSelection: Array.from({length: 4}, () => currentScale[Math.floor(Math.random() * currentScale.length)] + rootNote)
+                };
+
+                activeTracks.push(trackParams);
+
+                displayHTML += `
+                    <div class="track-info">
+                        Track ${i+1}: <span>${trackParams.engineType}</span> | Seq: ${hits}/${totalSteps} pulses
+                    </div>
+                `;
+            }
+
+            document.getElementById('display').innerHTML = displayHTML;
+
+            // Reset step tracker and set clock timing
+            if (!isPlaying) {
+                isPlaying = true;
+                nextNoteTime = audioCtx.currentTime;
+                currentStep = 0;
+                scheduler();
+            }
+        }
+
+        // --- ALGORITHMIC SCHEDULER & CLOCK ---
+        function scheduler() {
+            while (nextNoteTime < audioCtx.currentTime + 0.1) {
+                scheduleNextStep(currentStep, nextNoteTime);
+                advanceStep();
+            }
+            timerId = setTimeout(scheduler, 25);
+        }
+
+        function advanceStep() {
+            const secondsPerStep = 60.0 / currentBPM / 4; // Playing 16th notes
+            nextNoteTime += secondsPerStep;
+            currentStep = (currentStep + 1) % 16; // Loop every 16 steps
+        }
+
+        function scheduleNextStep(step, time) {
+            activeTracks.forEach(track => {
+                // If there is an active hit on this Euclidean step
+                if (track.pattern[step] === 1) {
+                    // Pick a random predefined note assigned to this track constraint
+                    const baseNote = track.noteSelection[Math.floor(Math.random() * track.noteSelection.length)];
+                    const targetMidiNote = baseNote + (track.octaveOffset * 12);
+                    const frequency = midiToFreq(targetMidiNote);
+                    
+                    const duration = (60.0 / currentBPM / 4) * (Math.random() * 1.5 + 0.5); // dynamic gate lengths
+
+                    triggerSynthEngine(track.engineType, frequency, duration, time, track);
+                }
+            });
+        }
+
+        // --- INTERACTION ---
+        document.getElementById('rndButton').addEventListener('click', () => {
+            generateNewPatch();
+        });
+    </script>
+</body>
+</html>
