@@ -1,24 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Random Synth</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Inter+Tight:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The r4nd0m synth</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-    <main class="container">
-        <h1>The R4ND0M Synth</h1>
-        <button class="rnd-btn" id="rndButton">Randomize</button>
+  <main id="canvas-wrap">
+    <pre id="ascii-art"></pre>
+    <span id="label">RANDOM</span>
+  </main>
 
-        <div class="display-panel" id="display">
-            <div class="empty-state">
-                Press the button to initiate audio and generate a unique algorithmic idea.
-            </div>
-        </div>
-    </main>
-
-    <script src="script.js"></script>
+  <script src="synth.js"></script>
+  <script src="animation.js"></script>
 </body>
 </html>

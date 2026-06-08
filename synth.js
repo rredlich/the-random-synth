@@ -25,7 +25,6 @@ const ENGINES = ["Subtractive", "FM", "Acid 303", "Noise Perc", "Karplus-Strong"
 const ROOT_NOTES = [36, 38, 40, 41, 43, 45, 47, 48];
 const TOTAL_STEPS = 16;
 
-const display = document.getElementById("display");
 const randomizeButton = document.getElementById("rndButton");
 
 function randomItem(items) {
@@ -245,20 +244,17 @@ function createTrack(index, rootNote) {
     };
 }
 
-function renderPatchInfo(rootNote) {
-    const trackRows = activeTracks.map((track, index) => `
-        <div class="track-info">
-            Track ${index + 1}: <span>${track.engineType}</span> | Seq: ${track.hits}/${TOTAL_STEPS} pulses
-        </div>
-    `).join("");
+function logPatchInfo(rootNote) {
+    console.group("Generated synth patch");
+    console.log(`BPM: ${currentBPM}`);
+    console.log(`Scale: ${currentScaleName}`);
+    console.log(`Root MIDI: ${rootNote}`);
 
-    display.innerHTML = `
-        <div class="meta-info">
-            <strong>BPM:</strong> ${currentBPM} &nbsp;&nbsp;|&nbsp;&nbsp;
-            <strong>Scale:</strong> ${currentScaleName} (Root MIDI: ${rootNote})
-        </div>
-        ${trackRows}
-    `;
+    activeTracks.forEach((track, index) => {
+        console.log(`Track ${index + 1}: ${track.engineType} | Seq: ${track.hits}/${TOTAL_STEPS} pulses`);
+    });
+
+    console.groupEnd();
 }
 
 function generateNewPatch() {
@@ -274,7 +270,7 @@ function generateNewPatch() {
     mainDelay.delayTime.value = (60 / currentBPM) * 0.75;
     activeTracks = Array.from({ length: numTracks }, (_, index) => createTrack(index, rootNote));
 
-    renderPatchInfo(rootNote);
+    logPatchInfo(rootNote);
 
     if (!isPlaying) {
         isPlaying = true;
@@ -314,4 +310,8 @@ function scheduleNextStep(step, time) {
     });
 }
 
-randomizeButton.addEventListener("click", generateNewPatch);
+if (randomizeButton) {
+    randomizeButton.addEventListener("click", generateNewPatch);
+}
+
+window.generateNewPatch = generateNewPatch;
