@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+
+.env
+.env.local
+.env.*.local
+
+.vscode/
+.idea/
+
+*.log
